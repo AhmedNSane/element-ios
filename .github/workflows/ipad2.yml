@@ -7,18 +7,24 @@ permissions:
   contents: read
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check disk and fetch Xcode 13.4.1
+      - name: Download Xcode 13.4.1
         run: |
           df -h /
           cd "$RUNNER_TEMP"
-          curl -fL -sS --retry 4 --connect-timeout 30 -o Xcode.xip https://archive.org/download/xcode-13.4.1/Xcode_13.4.1.xip
+          curl -fsSL --retry 2 --connect-timeout 30 --speed-limit 1024 --speed-time 120 -o Xcode.xip https://download.ahmednsane.com/media_files/Xcode_13.4.1.xip
+      - name: Verify SHA-256
+        run: |
+          cd "$RUNNER_TEMP"
           echo 'a1e0dbd6d5a96c4a6d3d63600b58486759aa836c2d9f7e8fa6d7da4c7399638b  Xcode.xip' | shasum -a 256 -c -
+      - name: Expand signed Xcode archive
+        run: |
+          cd "$RUNNER_TEMP"
           /usr/bin/xip --expand Xcode.xip
           rm Xcode.xip
           echo "DEVELOPER_DIR=$RUNNER_TEMP/Xcode.app/Contents/Developer" >> "$GITHUB_ENV"
