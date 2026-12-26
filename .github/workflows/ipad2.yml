@@ -13,7 +13,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Install locked dependencies
+        run: |
+          git config --global url."https://gitlab.matrix.org/matrix-org/olm.git".insteadOf https://matrix.org/git/olm.git
+          pod install
+      - uses: actions/cache/restore@v4
+        id: xip
+        with:
+          path: ${{ runner.temp }}/Xcode.xip
+          key: xcode-13F100-a1e0dbd6
       - name: Download Xcode 13.4.1
+        if: steps.xip.outputs.cache-hit != 'true'
         run: |
           df -h /
           cd "$RUNNER_TEMP"
@@ -22,6 +32,11 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           echo 'a1e0dbd6d5a96c4a6d3d63600b58486759aa836c2d9f7e8fa6d7da4c7399638b  Xcode.xip' | shasum -a 256 -c -
+      - uses: actions/cache/save@v4
+        if: steps.xip.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/Xcode.xip
+          key: xcode-13F100-a1e0dbd6
       - name: Expand signed Xcode archive
         run: |
           cd "$RUNNER_TEMP"
@@ -33,7 +48,6 @@ jobs:
           "$DEVELOPER_DIR/usr/bin/xcodebuild" -version
           echo 'int main(void){return 0;}' | xcrun -sdk iphoneos clang -arch armv7 -miphoneos-version-min=9.0 -x c - -o "$RUNNER_TEMP/test"
           xcrun lipo "$RUNNER_TEMP/test" -verify_arch armv7
-      - run: pod install
       - name: Compile and package
         run: |
           xcodebuild -workspace Riot.xcworkspace -scheme Riot -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" ARCHS=armv7 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
