@@ -1,0 +1,47 @@
+name: Riot iPad 2
+on:
+  push:
+    branches: [legacy/riot-ipad2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check disk and fetch Xcode 13.4.1
+        run: |
+          df -h /
+          cd "$RUNNER_TEMP"
+          curl -fL -sS --retry 4 --connect-timeout 30 -o Xcode.xip https://archive.org/download/xcode-13.4.1/Xcode_13.4.1.xip
+          echo 'a1e0dbd6d5a96c4a6d3d63600b58486759aa836c2d9f7e8fa6d7da4c7399638b  Xcode.xip' | shasum -a 256 -c -
+          /usr/bin/xip --expand Xcode.xip
+          rm Xcode.xip
+          echo "DEVELOPER_DIR=$RUNNER_TEMP/Xcode.app/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Test ARMv7
+        run: |
+          "$DEVELOPER_DIR/usr/bin/xcodebuild" -version
+          echo 'int main(void){return 0;}' | xcrun -sdk iphoneos clang -arch armv7 -miphoneos-version-min=9.0 -x c - -o "$RUNNER_TEMP/test"
+          xcrun lipo "$RUNNER_TEMP/test" -verify_arch armv7
+      - run: pod install
+      - name: Compile and package
+        run: |
+          xcodebuild -workspace Riot.xcworkspace -scheme Riot -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" ARCHS=armv7 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir Payload
+          ditto "$RUNNER_TEMP/build/Build/Products/Release-iphoneos/Riot.app" Payload/Riot.app
+          xcrun lipo Payload/Riot.app/Riot -verify_arch armv7
+          test "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' Payload/Riot.app/Info.plist)" = 9.0
+          find Payload -type f -print0 | while IFS= read -r -d '' f; do
+            if [[ $(file -b "$f") == *Mach-O* ]]; then xcrun lipo "$f" -verify_arch armv7; fi
+          done
+          ditto -c -k --norsrc --keepParent Payload Riot-0.8.4-armv7-unsigned.ipa
+          unzip -tq Riot-0.8.4-armv7-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Riot-iPad2
+          path: Riot-0.8.4-armv7-unsigned.ipa
+          if-no-files-found: error
