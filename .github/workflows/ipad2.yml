@@ -16,6 +16,10 @@ jobs:
       - name: Install locked dependencies
         run: |
           git config --global url."https://gitlab.matrix.org/matrix-org/olm.git".insteadOf https://matrix.org/git/olm.git
+          export CMAKE_POLICY_VERSION_MINIMUM=3.5
+          sed -i '' "/config.build_settings\['ENABLE_BITCODE'\]/a\\
+          config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '9.0'
+          " Podfile
           pod install
       - uses: actions/cache/restore@v4
         id: xip
